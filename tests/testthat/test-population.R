@@ -178,3 +178,68 @@ test_that("plot_model catches incorrect order specification", {
   expect_error(p <- plot_model(model, order = c("popA", "popC", "popD", "popB"),
                "If order is given manually, all population names must be specified"))
 })
+
+test_that("plot_model preserves consistent colors between complete and truncated models", {
+  get_plot_colors <- function(p) {
+    built <- ggplot2::ggplot_build(p)
+    labels_df <- built$data[[length(built$data)]]
+    label_fills <- stats::setNames(labels_df$fill, labels_df$label)
+
+    split_idx <- which(vapply(built$data, function(d) all(c("colour", "xend") %in% names(d)), logical(1)))
+    split_colours <- if (length(split_idx)) {
+      stats::setNames(built$data[[split_idx[1]]]$colour, as.character(p$layers[[split_idx[1]]]$data$pop))
+    } else {
+      character(0)
+    }
+
+    list(label_fills = label_fills, split_colours = split_colours)
+  }
+
+  # forward model
+  popA_fwd <- population("popA", time = 1, N = 100)
+  popB_fwd <- population("popB", time = 100, N = 100, parent = popA_fwd)
+  popC_fwd <- population("popC", time = 200, N = 100, parent = popB_fwd)
+  popD_fwd <- population("popD", time = 300, N = 100, parent = popC_fwd)
+
+  full_fwd <- compile_model(
+    list(popA_fwd, popB_fwd, popC_fwd, popD_fwd),
+    generation_time = 1, simulation_length = 500, direction = "forward", serialize = FALSE
+  )
+  trunc_fwd <- compile_model(
+    list(popA_fwd, popB_fwd, popC_fwd, popD_fwd),
+    generation_time = 1, simulation_length = 150, direction = "forward", serialize = FALSE
+  )
+
+  colors_full_fwd <- get_plot_colors(plot_model(full_fwd))
+  colors_trunc_fwd <- get_plot_colors(plot_model(trunc_fwd))
+
+  expect_identical(
+    colors_trunc_fwd$label_fills[c("popA", "popB")],
+    colors_full_fwd$label_fills[c("popA", "popB")]
+  )
+  expect_identical(colors_trunc_fwd$split_colours["popB"], colors_full_fwd$split_colours["popB"])
+
+  # backward model
+  popA_bwd <- population("popA", time = 1000, N = 100)
+  popB_bwd <- population("popB", time = 800, N = 100, parent = popA_bwd)
+  popC_bwd <- population("popC", time = 500, N = 100, parent = popB_bwd)
+  popD_bwd <- population("popD", time = 200, N = 100, parent = popC_bwd)
+
+  full_bwd <- compile_model(
+    list(popA_bwd, popB_bwd, popC_bwd, popD_bwd),
+    generation_time = 1, direction = "backward", serialize = FALSE
+  )
+  trunc_bwd <- compile_model(
+    list(popA_bwd, popB_bwd, popC_bwd, popD_bwd),
+    generation_time = 1, simulation_length = 400, direction = "backward", serialize = FALSE
+  )
+
+  colors_full_bwd <- get_plot_colors(plot_model(full_bwd))
+  colors_trunc_bwd <- get_plot_colors(plot_model(trunc_bwd))
+
+  expect_identical(
+    colors_trunc_bwd$label_fills[c("popA", "popB")],
+    colors_full_bwd$label_fills[c("popA", "popB")]
+  )
+  expect_identical(colors_trunc_bwd$split_colours["popB"], colors_full_bwd$split_colours["popB"])
+})
