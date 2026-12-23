@@ -360,7 +360,7 @@ plot_model <- function(model, sizes = TRUE, gene_flow = c("all", "arrows", "none
   populations <- populations[pop_names]
   split_times <- split_times[pop_names]
 
-  pop_factors <- order_pops(populations, model$direction)
+  pop_factors <- order_pops(model$populations, model$direction)
 
   # extract times at which each population will be removed from the simulation
   if (model$direction == "backward")
